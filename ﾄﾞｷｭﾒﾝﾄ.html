@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>顧客管理ダッシュボード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <style>
+        body { font-family: 'Inter', 'Noto Sans JP', sans-serif; }
+        .view { display: none; }
+        .view.active { display: block; }
+        .modal-overlay { transition: opacity 0.3s ease; }
+        .modal-container { transition: transform 0.3s ease; }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 450px;
+        }
+        @media (min-width: 768px) { .chart-container { height: 450px; } }
+        .active-tab {
+
+            border-color: #f59e0b;
+            color: #d97706;
+        }
+        .inactive-tab {
+            border-color: transparent;
+            color: #78716c;
+        }
+        .inactive-tab:hover {
+            border-color: #d6d3d1;
+            color: #44403c;
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800">
+
+    <div id="login-view" class="fixed inset-0 bg-stone-100 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-sm">
+            <h2 class="text-2xl font-bold text-center text-stone-800 mb-6">ログイン</h2>
+            <p class="text-sm text-center text-stone-500 mb-6">IDとパスワードを入力してください。</p>
+            <form id="login-form" class="space-y-4">
+                <input type="text" id="id-input" placeholder="ID" class="w-full p-3 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                <input type="password" id="password-input" placeholder="パスワード" class="w-full p-3 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                <div id="login-error" class="text-red-500 text-sm text-center hidden">IDまたはパスワードが間違っています。</div>
+                <button type="submit" class="w-full py-3 bg-amber-500 text-white font-semibold rounded-lg hover:bg-amber-600 transition-colors">
+                    ログイン
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div id="app-container" class="flex h-screen hidden">
+        <aside class="w-64 bg-white border-r border-stone-200 flex flex-col">
+            <div class="px-6 py-4 border-b border-stone-200">
+                <h1 class="text-2xl font-bold text-stone-700">CRM</h1>
+                <p class="text-sm text-stone-500">顧客管理システム</p>
+            </div>
+            <nav class="flex-1 px-4 py-4 space-y-2">
+                <a href="#dashboard" class="nav-link flex items-center px-4 py-2 text-stone-700 bg-stone-100 rounded-lg">
+                    <span class="mr-3">📊</span> ダッシュボード
+                </a>
+                <a href="#customers" class="nav-link flex items-center px-4 py-2 text-stone-600 hover:bg-stone-100 rounded-lg">
+                    <span class="mr-3">👥</span> 顧客一覧
+                </a>
+                <a href="#tasks" class="nav-link flex items-center px-4 py-2 text-stone-600 hover:bg-stone-100 rounded-lg">
+                    <span class="mr-3">✅</span> タスク管理
+                </a>
+            </nav>
+            <div class="px-6 py-4 border-t border-stone-200">
+                <div class="flex items-center">
+                    <div class="w-10 h-10 rounded-full bg-amber-500 flex items-center justify-center text-white font-bold">
+                        <span>田</span>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-semibold">増田 直樹</p>
+                        <p class="text-xs text-stone-500">管理職</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+            <div id="dashboard-view" class="view active">
+                <h2 class="text-3xl font-bold text-stone-800 mb-2">ダッシュボード</h2>
+                <p class="text-stone-600 mb-8">現在の営業活動の全体像です。特に商談ステータス別の予想kWhパイプラインに注目し、次のアクションを計画しましょう。</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-xl border border-stone-200">
+                        <h3 class="text-sm font-medium text-stone-500">総顧客数</h3>
+                        <p id="total-customers" class="text-3xl font-bold mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-stone-200">
+                        <h3 class="text-sm font-medium text-stone-500">Aヨミ案件</h3>
+                        <p id="a-rank-deals" class="text-3xl font-bold mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-stone-200">
+                        <h3 class="text-sm font-medium text-stone-500">今月の受注件数</h3>
+                        <p id="deals-won" class="text-3xl font-bold mt-2">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-stone-200">
+                        <h3 class="text-sm font-medium text-stone-500">完了タスク</h3>
+                        <p id="completed-tasks" class="text-3xl font-bold mt-2">0 / 0</p>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-stone-200 mb-8">
+                    <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                        <div>
+                            <h3 class="text-xl font-bold mb-1">予想kWhパイプライン</h3>
+                            <p class="text-stone-600">商談ステータスごとの予想kWh合計値です。担当者やステータスで絞り込んで個人の進捗も確認できます。</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <select id="sales-rep-filter" class="p-2 border border-stone-300 rounded-lg"></select>
+                            <select id="deal-status-filter" class="p-2 border border-stone-300 rounded-lg"></select>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="pipelineChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border border-stone-200 overflow-hidden">
+                    <div class="p-6">
+                        <h3 class="text-xl font-bold mb-2">顧客リスト</h3>
+                        <p class="text-stone-600">選択された営業担当者や商談ステータスに関連する顧客一覧です。</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-stone-600">
+                            <thead class="text-xs text-stone-700 uppercase bg-stone-100">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">会社名</th>
+                                    <th scope="col" class="px-6 py-3">営業担当</th>
+                                    <th scope="col" class="px-6 py-3">予想kWh</th>
+                                    <th scope="col" class="px-6 py-3">商談ステータス</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dashboard-customer-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="customers-view" class="view">
+                <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                    <div>
+                        <h2 class="text-3xl font-bold text-stone-800 mb-2">顧客一覧</h2>
+                        <p class="text-stone-600">登録されている全顧客のリストです。検索機能を使って特定の顧客を探したり、新規登録ができます。</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button id="import-data-btn" class="px-6 py-2 bg-stone-600 text-white font-semibold rounded-lg shadow-md hover:bg-stone-700 transition-colors">CSVインポート</button>
+                        <input type="file" id="csv-file-input" class="hidden" accept=".csv">
+                        <button id="export-data-btn" class="px-6 py-2 bg-stone-600 text-white font-semibold rounded-lg shadow-md hover:bg-stone-700 transition-colors">CSV出力</button>
+                        <button id="add-customer-btn" class="px-6 py-2 bg-amber-500 text-white font-semibold rounded-lg shadow-md hover:bg-amber-600 transition-colors">+ 新規登録</button>
+                    </div>
+                </div>
+                <input type="file" id="csv-file-input" class="hidden" accept=".csv">
+                <div id="import-info-box" class="hidden bg-yellow-50 border-l-4 border-yellow-400 text-yellow-700 p-4 mb-4" role="alert">
+                    <p class="font-bold">CSVインポートの注意点</p>
+                    <p class="text-sm">
+                        インポートするCSVは以下のヘッダー（列名）が必要です：<br>
+                        `会社名, 営業担当, 電話番号, Webサイト, 予想kWh, 住所, 商談ステータス, 活動ステータス, 連絡先担当者, 連絡先Email`
+                    </p>
+                </div>
+                <div class="mb-4 flex flex-wrap gap-4">
+                    <input type="text" id="company-search" placeholder="会社名で検索..." class="w-full sm:w-auto flex-1 min-w-40 p-2 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                    <select id="customers-sales-rep-filter" class="w-full sm:w-auto p-2 border border-stone-300 rounded-lg"></select>
+                    <input type="text" id="phone-search" placeholder="電話番号で検索..." class="w-full sm:w-auto flex-1 min-w-40 p-2 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                    <input type="number" id="kwh-search" placeholder="予想kWh..." class="w-full sm:w-auto flex-1 min-w-32 p-2 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                    <select id="activity-search" class="w-full sm:w-auto p-2 border border-stone-300 rounded-lg"></select>
+                </div>
+                <div class="bg-white rounded-xl border border-stone-200 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-stone-600">
+                            <thead class="text-xs text-stone-700 uppercase bg-stone-100">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">会社名</th>
+                                    <th scope="col" class="px-6 py-3">営業担当</th>
+                                    <th scope="col" class="px-6 py-3">予想kWh</th>
+                                    <th scope="col" class="px-6 py-3">商談ステータス</th>
+                                    <th scope="col" class="px-6 py-3">最終活動種別</th>
+                                    <th scope="col" class="px-6 py-3">
+                                        <div class="flex items-center space-x-1">
+                                            <span>最終活動日</span>
+                                            <div class="flex flex-col">
+                                                <button id="sort-date-asc" class="leading-none text-gray-500 hover:text-amber-500 -mb-1">▲</button>
+                                                <button id="sort-date-desc" class="leading-none text-gray-500 hover:text-amber-500">▼</button>
+                                            </div>
+                                        </div>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="customer-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tasks-view" class="view">
+                 <h2 class="text-3xl font-bold text-stone-800 mb-2">タスク管理</h2>
+                <p class="text-stone-600 mb-8">あなたに割り当てられたタスクの一覧です。期限を確認し、計画的に対応を進めましょう。</p>
+                <div class="flex flex-wrap items-center justify-between mb-4 gap-4">
+                    <div class="flex items-center space-x-2">
+                        <select id="task-sales-rep-filter" class="p-2 border border-stone-300 rounded-lg"></select>
+                        <button id="add-task-btn" class="px-6 py-2 bg-amber-500 text-white font-semibold rounded-lg shadow-md hover:bg-amber-600 transition-colors">+ 新規タスク</button>
+                    </div>
+                </div>
+                <div class="space-y-4" id="task-list"></div>
+            </div>
+        </main>
+    </div>
+
+    <div id="customer-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden opacity-0">
+        <div class="modal-container bg-white rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col transform scale-95">
+            <div class="flex justify-between items-center p-4 border-b border-stone-200">
+                <h3 id="modal-customer-name" class="text-xl font-bold">顧客詳細</h3>
+                <button id="close-modal-btn" class="text-stone-500 hover:text-stone-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6">
+                <div class="mb-6">
+                    <div class="border-b border-stone-200">
+                        <nav class="-mb-px flex space-x-6" aria-label="Tabs">
+                            <button class="modal-tab active-tab whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm" data-tab="info">基本情報</button>
+                            <button class="modal-tab inactive-tab whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm" data-tab="history">活動履歴</button>
+                        </nav>
+                    </div>
+                </div>
+                <div id="info-tab-content" class="modal-tab-content">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+                        <div><strong class="text-stone-500">会社名:</strong> <span id="modal-company-name"></span></div>
+                        <div class="flex flex-col"><strong class="text-stone-500 mb-1">営業担当:</strong>
+                            <span id="modal-sales-rep" class="edit-span"></span>
+                            <select id="modal-sales-rep-edit" class="edit-input p-2 border border-stone-300 rounded-md hidden"></select>
+                        </div>
+                        <div class="flex flex-col"><strong class="text-stone-500 mb-1">電話番号:</strong>
+                            <span id="modal-phone" class="edit-span"></span>
+                            <input type="text" id="modal-phone-edit" class="edit-input p-2 border border-stone-300 rounded-md hidden">
+                        </div>
+                        <div class="flex flex-col"><strong class="text-stone-500 mb-1">予想kWh:</strong>
+                            <span id="modal-kwh" class="edit-span font-bold text-base ml-2"></span>
+                            <input type="number" id="modal-kwh-edit" class="edit-input p-2 border border-stone-300 rounded-md hidden">
+                        </div>
+                        <div><strong class="text-stone-500">Webサイト:</strong> <a id="modal-website" href="#" target="_blank" class="text-blue-500 hover:underline"></a></div>
+                        <div class="md:col-span-2"><strong class="text-stone-500">住所:</strong> <span id="modal-address"></span></div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">商談ステータス</label>
+                            <select id="modal-deal-status" class="p-2 border border-stone-300 rounded-md text-stone-800"></select>
+                        </div>
+                        <div class="md:col-span-2 pt-4 mt-4 border-t border-stone-200">
+                            <h4 class="font-bold mb-2">連絡先担当者</h4>
+                            <div class="flex flex-col"><strong class="text-stone-500 mb-1">氏名:</strong>
+                                <span id="modal-contact-person-name" class="edit-span"></span>
+                                <input type="text" id="modal-contact-person-name-edit" class="edit-input p-2 border border-stone-300 rounded-md hidden">
+                            </div>
+                            <div class="flex flex-col mt-2"><strong class="text-stone-500 mb-1">Email:</strong>
+                                <span id="modal-contact-person-email" class="edit-span"></span>
+                                <input type="email" id="modal-contact-person-email-edit" class="edit-input p-2 border border-stone-300 rounded-md hidden">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="history-tab-content" class="modal-tab-content hidden">
+                    <button id="add-history-btn" class="mb-4 px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-amber-600 transition-colors">+ 新しい活動を登録</button>
+                    <div id="history-form-container" class="hidden bg-stone-100 p-4 rounded-lg mb-6">
+                        <div class="space-y-3">
+                            <h4 class="font-semibold text-stone-700">新しい活動の登録</h4>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-semibold text-stone-500 mb-1">日付</label>
+                                <input type="date" id="new-history-date" class="p-2 border border-stone-300 rounded-md">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-semibold text-stone-500 mb-1">種別</label>
+                                <select id="new-history-type" class="p-2 border border-stone-300 rounded-md"></select>
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-xs font-semibold text-stone-500 mb-1">備考</label>
+                                <textarea id="new-history-note" class="p-2 border border-stone-300 rounded-md h-24"></textarea>
+                                <div id="history-error-message" class="text-red-500 text-sm mt-1 hidden">日付と備考は必須です。</div>
+                            </div>
+                            <div class="flex justify-end space-x-2">
+                                <button id="save-new-history-btn" class="px-4 py-2 bg-amber-500 text-white text-sm rounded-lg hover:bg-amber-600">保存</button>
+                                <button id="cancel-new-history-btn" class="px-4 py-2 bg-stone-300 text-stone-800 text-sm rounded-lg hover:bg-stone-400">キャンセル</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="modal-history-list" class="space-y-6"></div>
+                </div>
+            </div>
+            <div class="p-4 border-t border-stone-200 flex justify-end space-x-2">
+                <button id="edit-customer-btn" class="px-4 py-2 bg-stone-600 text-white font-semibold rounded-lg hover:bg-stone-700 transition-colors">編集</button>
+                <button id="save-customer-btn" class="px-4 py-2 bg-amber-500 text-white font-semibold rounded-lg hover:bg-amber-600 transition-colors hidden">保存</button>
+                <button id="cancel-edit-btn" class="px-4 py-2 bg-stone-300 text-stone-800 font-semibold rounded-lg hover:bg-stone-400 transition-colors hidden">キャンセル</button>
+                <button id="delete-customer-btn" class="px-4 py-2 bg-red-500 text-white font-semibold rounded-lg hover:bg-red-600 transition-colors">顧客を削除</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="new-customer-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden opacity-0">
+        <div class="modal-container bg-white rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col transform scale-95">
+            <div class="flex justify-between items-center p-4 border-b border-stone-200">
+                <h3 class="text-xl font-bold">新規顧客登録</h3>
+                <button id="close-new-customer-modal-btn" class="text-stone-500 hover:text-stone-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6">
+                <form id="new-customer-form" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">会社名<span class="text-red-500">*</span></label>
+                            <input type="text" id="new-company-name" required class="p-2 border border-stone-300 rounded-md">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">営業担当</label>
+                            <select id="new-sales-rep" class="p-2 border border-stone-300 rounded-md"></select>
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">電話番号</label>
+                            <input type="text" id="new-phone" class="p-2 border border-stone-300 rounded-md">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">Webサイト</label>
+                            <input type="url" id="new-website" class="p-2 border border-stone-300 rounded-md">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">予想kWh</label>
+                            <input type="number" id="new-kwh" class="p-2 border border-stone-300 rounded-md">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">商談ステータス</label>
+                            <select id="new-deal-status" class="p-2 border border-stone-300 rounded-md"></select>
+                        </div>
+                        <div class="flex flex-col md:col-span-2">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">住所</label>
+                            <input type="text" id="new-address" class="p-2 border border-stone-300 rounded-md">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-sm font-semibold text-stone-500 mb-1">活動ステータス</label>
+                            <select id="new-activity-status" class="p-2 border border-stone-300 rounded-md"></select>
+                        </div>
+                    </div>
+                    <div class="pt-4 mt-4 border-t border-stone-200">
+                        <h4 class="font-bold mb-2">連絡先担当者</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="flex flex-col">
+                                <label class="text-sm font-semibold text-stone-500 mb-1">氏名</label>
+                                <input type="text" id="new-contact-name" class="p-2 border border-stone-300 rounded-md">
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="text-sm font-semibold text-stone-500 mb-1">Email</label>
+                                <input type="email" id="new-contact-email" class="p-2 border border-stone-300 rounded-md">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-6">
+                        <button type="submit" class="px-6 py-2 bg-amber-500 text-white font-semibold rounded-lg hover:bg-amber-600 transition-colors">登録</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="new-task-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden opacity-0">
+        <div class="modal-container bg-white rounded-xl w-full max-w-xl max-h-[90vh] flex flex-col transform scale-95">
+            <div class="flex justify-between items-center p-4 border-b border-stone-200">
+                <h3 class="text-xl font-bold">新規タスク登録</h3>
+                <button id="close-new-task-modal-btn" class="text-stone-500 hover:text-stone-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6">
+                <form id="new-task-form" class="space-y-4">
+                    <div class="flex flex-col">
+                        <label class="text-sm font-semibold text-stone-500 mb-1">タスク名<span class="text-red-500">*</span></label>
+                        <input type="text" id="new-task-title" required class="p-2 border border-stone-300 rounded-md">
+                    </div>
+                     <div class="flex flex-col">
+                        <label class="text-sm font-semibold text-stone-500 mb-1">担当者</label>
+                        <select id="new-task-sales-rep" class="p-2 border border-stone-300 rounded-md"></select>
+                    </div>
+                    <div class="flex flex-col">
+                        <label class="text-sm font-semibold text-stone-500 mb-1">期限</label>
+                        <input type="date" id="new-task-due-date" class="p-2 border border-stone-300 rounded-md">
+                    </div>
+                    <div class="flex flex-col">
+                        <label class="text-sm font-semibold text-stone-500 mb-1">備考</label>
+                        <textarea id="new-task-note" class="p-2 border border-stone-300 rounded-md h-24"></textarea>
+                    </div>
+                    <div class="flex justify-end pt-6">
+                        <button type="submit" class="px-6 py-2 bg-amber-500 text-white font-semibold rounded-lg hover:bg-amber-600 transition-colors">登録</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const CORRECT_ID = 'admin';
+    const CORRECT_PASSWORD = 'password';
+
+    const SALES_REPS = ['増田直樹', '近江谷航平', '近江谷佳奈', '蜂谷実咲', '室山姫子', '松島拓斗', '小笠原優紀乃'];
+    const DEAL_STATUSES = ['ネタ', 'Aヨミ', 'Bヨミ', 'Cヨミ', '受注', '失注'];
+    const ACTIVITY_TYPES = ['電話', 'メール', '訪問', '商談', '契約', 'その他'];
+
+    let customers = [];
+    let tasks = [];
+    let currentCustomerId = null;
+    let pipelineChart = null;
+    
+    // サンプルデータに活動履歴が追加されています
+    const sampleCustomersData = [
+        { id: 1, company: '株式会社テックリード', salesRep: '増田直樹', phone: '03-1234-5678', website: 'https://www.techlead.co.jp', dealStatus: 'Aヨミ', activityStatus: 'アポ獲得', kwh: 15000, address: '東京都千代田区丸の内1-1-1', contact: { name: '鈴木 一郎', email: 'suzuki@techlead.co.jp' }, history: [{ id: 1, date: '2025-08-20', type: '商談', note: '最終提案実施。価格交渉中。' }, { id: 2, date: '2025-08-15', type: '電話', note: 'アポイント獲得。' }] },
+        { id: 2, company: '未来ソリューションズ', salesRep: '近江谷航平', phone: '06-9876-5432', website: 'https://www.mirai-sol.com', dealStatus: '受注', activityStatus: 'アポ獲得', kwh: 25000, address: '大阪府大阪市北区梅田2-2-2', contact: { name: '高橋 花子', email: 'takahashi@mirai-sol.com' }, history: [{ id: 3, date: '2025-08-18', type: '契約', note: '契約締結完了。' }] },
+        { id: 3, company: 'クリエイティブデザイン', salesRep: '蜂谷実咲', phone: '052-111-2222', website: 'https://www.creative-d.jp', dealStatus: 'Cヨミ', activityStatus: '状況把握', kwh: 8000, address: '愛知県名古屋市中区栄3-3-3', contact: { name: '伊藤 健太', email: 'ito@creative-d.jp' }, history: [{ id: 4, date: '2025-08-22', type: 'メール', note: '担当者様より現状ヒアリングのメール返信あり。' }] },
+    ];
+
+    const sampleTasksData = [
+        { id: 1, title: '株式会社テックリードに最終提案', salesRep: '増田直樹', dueDate: '2025-08-28', note: '競合との差別化を強調', completed: false, customerId: 1 },
+        { id: 2, title: 'クリエイティブデザインに電話', salesRep: '蜂谷実咲', dueDate: '2025-08-26', note: '担当者不在時のため再度連絡', completed: false, customerId: 3 },
+        { id: 3, title: '未来ソリューションズの契約書作成', salesRep: '近江谷航平', dueDate: '2025-08-25', note: '契約内容に不備がないか確認', completed: true, customerId: 2 },
+    ];
+
+    const getElement = (id) => document.getElementById(id);
+    const querySelectorAll = (selector) => document.querySelectorAll(selector);
+
+    const loginView = getElement('login-view');
+    const appContainer = getElement('app-container');
+    const loginForm = getElement('login-form');
+    const idInput = getElement('id-input');
+    const passwordInput = getElement('password-input');
+    const loginError = getElement('login-error');
+    
+    const navLinks = querySelectorAll('.nav-link');
+    const views = querySelectorAll('.view');
+    const customerTableBody = getElement('customer-table-body');
+    const dashboardCustomerTableBody = getElement('dashboard-customer-table-body');
+    
+    // 変更箇所：単一の検索入力欄から複数のフィルター要素へ
+    const companySearchInput = getElement('company-search');
+    const customersSalesRepFilter = getElement('customers-sales-rep-filter');
+    const phoneSearchInput = getElement('phone-search');
+    const kwhSearchInput = getElement('kwh-search');
+    const activitySearchSelect = getElement('activity-search');
+
+    const salesRepFilter = getElement('sales-rep-filter');
+    const dealStatusFilter = getElement('deal-status-filter');
+    const pipelineChartCanvas = getElement('pipelineChart');
+    const totalCustomersEl = getElement('total-customers');
+    const aRankDealsEl = getElement('a-rank-deals');
+    const dealsWonEl = getElement('deals-won');
+    const completedTasksEl = getElement('completed-tasks');
+    
+    const customerModal = getElement('customer-modal');
+    const closeCustomerModalBtn = getElement('close-modal-btn');
+    const deleteCustomerBtn = getElement('delete-customer-btn');
+    const editCustomerBtn = getElement('edit-customer-btn');
+    const saveCustomerBtn = getElement('save-customer-btn');
+    const cancelEditBtn = getElement('cancel-edit-btn');
+
+    const newCustomerModal = getElement('new-customer-modal');
+    const addCustomerBtn = getElement('add-customer-btn');
+    const closeNewCustomerModalBtn = getElement('close-new-customer-modal-btn');
+    const newCustomerForm = getElement('new-customer-form');
+    
+    const newTaskModal = getElement('new-task-modal');
+    const addTaskBtn = getElement('add-task-btn');
+    const closeNewTaskModalBtn = getElement('close-new-task-modal-btn');
+    const newTaskForm = getElement('new-task-form');
+    const newTaskSalesRepSelect = getElement('new-task-sales-rep');
+    const taskSalesRepFilter = getElement('task-sales-rep-filter');
+    const taskListContainer = getElement('task-list');
+
+    const addHistoryBtn = getElement('add-history-btn');
+    const historyFormContainer = getElement('history-form-container');
+    const saveHistoryBtn = getElement('save-new-history-btn');
+    const cancelHistoryBtn = getElement('cancel-new-history-btn');
+    const newHistoryDateInput = getElement('new-history-date');
+    const newHistoryTypeSelect = getElement('new-history-type');
+    const newHistoryNoteTextarea = getElement('new-history-note');
+    const historyErrorMessage = getElement('history-error-message');
+    const modalHistoryList = getElement('modal-history-list');
+    
+    const exportDataBtn = getElement('export-data-btn');
+    const importDataBtn = getElement('import-data-btn');
+    const csvFileInput = getElement('csv-file-input');
+    const importInfoBox = getElement('import-info-box');
+
+    // 編集用フィールド
+    const modalSalesRepEdit = getElement('modal-sales-rep-edit');
+    const modalPhoneEdit = getElement('modal-phone-edit');
+    const modalContactNameEdit = getElement('modal-contact-person-name-edit');
+    const modalContactEmailEdit = getElement('modal-contact-person-email-edit');
+    const modalKwhEdit = getElement('modal-kwh-edit');
+    
+    // 最終活動日ソートボタン
+    const sortDateAscBtn = getElement('sort-date-asc');
+    const sortDateDescBtn = getElement('sort-date-desc');
+
+    function loadData() {
+        const storedCustomers = localStorage.getItem('crm_customers');
+        const storedTasks = localStorage.getItem('crm_tasks');
+        customers = storedCustomers ? JSON.parse(storedCustomers) : sampleCustomersData;
+        tasks = storedTasks ? JSON.parse(storedTasks) : sampleTasksData;
+        saveData();
+    }
+
+    function saveData() {
+        localStorage.setItem('crm_customers', JSON.stringify(customers));
+        localStorage.setItem('crm_tasks', JSON.stringify(tasks));
+    }
+
+    function navigate(hash) {
+        views.forEach(view => view.classList.toggle('active', view.id === `${hash.substring(1)}-view`));
+        navLinks.forEach(link => {
+            const isActive = link.getAttribute('href') === hash;
+            link.classList.toggle('bg-stone-100', isActive);
+            link.classList.toggle('text-stone-700', isActive);
+            link.classList.toggle('text-stone-600', !isActive);
+            link.classList.toggle('hover:bg-stone-100', !isActive);
+        });
+    }
+
+    function renderCustomerTable(customerList, tableBody, sortOrder = null) {
+        tableBody.innerHTML = '';
+        if (customerList.length === 0) {
+            const colSpan = tableBody.id === 'customer-table-body' ? 6 : 4;
+            tableBody.innerHTML = `<tr><td colspan="${colSpan}" class="px-6 py-4 text-center text-stone-500">顧客が見つかりませんでした。</td></tr>`;
+            return;
+        }
+
+        const sortedList = [...customerList]; // 元の配列を破壊しないようにコピー
+        if (sortOrder) {
+            sortedList.sort((a, b) => {
+                const dateA = a.history && a.history.length > 0 ? new Date(a.history.sort((h1, h2) => new Date(h2.date) - new Date(h1.date))[0].date) : null;
+                const dateB = b.history && b.history.length > 0 ? new Date(b.history.sort((h1, h2) => new Date(h2.date) - new Date(h1.date))[0].date) : null;
+
+                if (!dateA && !dateB) return 0;
+                if (!dateA) return 1; // 活動履歴がない顧客は最後に
+                if (!dateB) return -1;
+
+                if (sortOrder === 'asc') {
+                    return dateA - dateB;
+                } else { // 'desc'
+                    return dateB - dateA;
+                }
+            });
+        }
+        
+        sortedList.forEach(customer => {
+            const row = tableBody.insertRow();
+            row.className = 'bg-white border-b hover:bg-stone-50 transition-colors cursor-pointer';
+            const latestHistory = customer.history && customer.history.length > 0 ? [...customer.history].sort((a, b) => new Date(b.date) - new Date(a.date))[0] : null;
+            
+            let rowHtml = `
+                <td class="px-6 py-4 font-medium text-stone-900 whitespace-nowrap">${customer.company}</td>
+                <td class="px-6 py-4">${customer.salesRep}</td>
+                <td class="px-6 py-4">${customer.kwh ? customer.kwh.toLocaleString() + ' kWh' : 'N/A'}</td>
+                <td class="px-6 py-4">${customer.dealStatus || '未設定'}</td>
+            `;
+            if (tableBody.id === 'customer-table-body') {
+                const lastActivityType = latestHistory ? latestHistory.type : 'N/A';
+                const lastActivityDate = latestHistory ? latestHistory.date : 'N/A';
+                rowHtml += `<td class="px-6 py-4">${lastActivityType}</td>`;
+                rowHtml += `<td class="px-6 py-4">${lastActivityDate}</td>`;
+            }
+            row.innerHTML = rowHtml;
+            row.addEventListener('click', () => showCustomerModal(customer));
+        });
+    }
+
+    function renderTasks() {
+        const selectedRep = taskSalesRepFilter.value;
+        const filteredTasks = tasks.filter(task => selectedRep === 'all' || task.salesRep === selectedRep);
+
+        taskListContainer.innerHTML = '';
+        if (filteredTasks.length === 0) {
+            taskListContainer.innerHTML = `<div class="bg-white p-4 rounded-lg text-center text-stone-500">タスクが見つかりませんでした。</div>`;
+            return;
+        }
+        
+        filteredTasks.forEach(task => {
+            const taskEl = document.createElement('div');
+            taskEl.className = `bg-white p-4 rounded-xl shadow border border-stone-200 flex items-center justify-between transition-shadow hover:shadow-lg ${task.completed ? 'opacity-60' : ''}`;
+            
+            taskEl.innerHTML = `
+                <div class="flex items-center flex-1 min-w-0">
+                    <input type="checkbox" class="task-checkbox w-5 h-5 mr-4 text-amber-600 bg-stone-100 border-stone-300 rounded focus:ring-amber-500" ${task.completed ? 'checked' : ''} data-task-id="${task.id}">
+                    <div class="min-w-0 flex-1">
+                        <h4 class="font-semibold text-stone-800 truncate ${task.completed ? 'line-through text-stone-500' : ''}">${task.title}</h4>
+                        <p class="text-sm text-stone-500 truncate">${task.salesRep} / 期限: ${task.dueDate || '未設定'}</p>
+                    </div>
+                </div>
+                <button class="delete-task-btn text-red-500 hover:text-red-700 ml-4 text-xl" data-task-id="${task.id}">&times;</button>
+            `;
+            taskListContainer.appendChild(taskEl);
+        });
+    }
+
+    function renderDashboard() {
+        const dashboardCustomers = customers.filter(c => c.dealStatus !== '失注' && c.dealStatus !== 'ネタ');
+        
+        totalCustomersEl.textContent = customers.length;
+        aRankDealsEl.textContent = customers.filter(c => c.dealStatus === 'Aヨミ').length;
+        dealsWonEl.textContent = customers.filter(c => c.dealStatus === '受注').length;
+        completedTasksEl.textContent = `${tasks.filter(t => t.completed).length} / ${tasks.length}`;
+        
+        const filteredForChart = applyDashboardFilters(dashboardCustomers);
+        renderPipelineChart(filteredForChart);
+        renderCustomerTable(filteredForChart, dashboardCustomerTableBody);
+    }
+    
+    function applyDashboardFilters(customerList) {
+        const selectedSalesRep = salesRepFilter.value;
+        const selectedDealStatus = dealStatusFilter.value;
+        return customerList.filter(customer => 
+            (selectedSalesRep === 'all' || customer.salesRep === selectedSalesRep) &&
+            (selectedDealStatus === 'all' || customer.dealStatus === selectedDealStatus)
+        );
+    }
+    
+    function renderPipelineChart(chartCustomers) {
+        const pipelineData = chartCustomers.reduce((acc, customer) => {
+            const status = customer.dealStatus || 'その他';
+            if (status !== 'ネタ' && status !== '失注') {
+                acc[status] = (acc[status] || 0) + (customer.kwh || 0);
+            }
+            return acc;
+        }, {});
+        
+        const orderedStatuses = ['受注', 'Aヨミ', 'Bヨミ', 'Cヨミ'];
+        const labels = orderedStatuses;
+        const data = orderedStatuses.map(status => pipelineData[status] || 0);
+
+        const chartData = {
+            labels: labels,
+            datasets: [{
+                label: '予想kWh',
+                data: data,
+                backgroundColor: 'rgba(251, 191, 36, 0.8)',
+                borderColor: 'rgba(251, 191, 36, 1)',
+                borderWidth: 1
+            }]
+        };
+        
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                datalabels: {
+                    anchor: 'end',
+                    align: 'top',
+                    formatter: (value) => `${(value / 1000).toFixed(0)}k`,
+                    color: '#444'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: { display: true, text: '予想kWh', color: '#666', font: { size: 14, weight: 'bold' } },
+                    ticks: { callback: (value) => (value / 1000).toFixed(0) + 'k', color: '#666' },
+                    grid: { color: '#e5e7eb' }
+                },
+                x: { grid: { display: false }, ticks: { color: '#666' } }
+            }
+        };
+
+        if (pipelineChart) {
+            pipelineChart.data = chartData;
+            pipelineChart.update();
+        } else {
+            pipelineChart = new Chart(pipelineChartCanvas, {
+                type: 'bar',
+                data: chartData,
+                options: chartOptions,
+                plugins: [ChartDataLabels]
+            });
+        }
+    }
+    
+    function populateFilters() {
+        const repOptions = SALES_REPS.map(rep => `<option value="${rep}">${rep}</option>`).join('');
+        salesRepFilter.innerHTML = `<option value="all">全担当者</option>${repOptions}`;
+        taskSalesRepFilter.innerHTML = `<option value="all">全担当者</option>${repOptions}`;
+        newTaskSalesRepSelect.innerHTML = repOptions;
+        
+        const statusOptions = DEAL_STATUSES.filter(s => s !== '失注' && s !== 'ネタ')
+            .map(status => `<option value="${status}">${status}</option>`).join('');
+        dealStatusFilter.innerHTML = `<option value="all">全ステータス</option>${statusOptions}`;
+    }
+
+    function populateNewCustomerSelects() {
+        const setOptions = (selectId, options) => {
+            getElement(selectId).innerHTML = options.map(opt => `<option value="${opt}">${opt}</option>`).join('');
+        };
+        setOptions('new-sales-rep', SALES_REPS);
+        setOptions('new-deal-status', DEAL_STATUSES);
+        setOptions('new-activity-status', ACTIVITY_TYPES);
+    }
+    
+    // 変更箇所：新しい顧客一覧フィルターのドロップダウンを動的に生成
+    function populateCustomerFilters() {
+        const allSalesReps = ['all', ...new Set(customers.map(c => c.salesRep))].filter(Boolean);
+        const salesRepOptions = allSalesReps.map(rep => `<option value="${rep}">${rep === 'all' ? '全担当者' : rep}</option>`).join('');
+        customersSalesRepFilter.innerHTML = salesRepOptions;
+        
+        const allActivities = ['all', ...new Set(customers.flatMap(c => c.history.map(h => h.type)))].filter(Boolean);
+        const activityOptions = allActivities.map(act => `<option value="${act}">${act === 'all' ? '全活動種別' : act}</option>`).join('');
+        activitySearchSelect.innerHTML = activityOptions;
+    }
+
+    // 編集用フィールドのオプションを生成
+    function populateEditSelects() {
+        const repOptions = SALES_REPS.map(rep => `<option value="${rep}">${rep}</option>`).join('');
+        modalSalesRepEdit.innerHTML = repOptions;
+    }
+
+    function setupModalTabs() {
+        const tabs = querySelectorAll('.modal-tab');
+        const contents = querySelectorAll('.modal-tab-content');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.replace('active-tab', 'inactive-tab'));
+                tab.classList.replace('inactive-tab', 'active-tab');
+                const tabId = tab.dataset.tab;
+                contents.forEach(content => content.classList.toggle('hidden', !content.id.includes(tabId)));
+            });
+        });
+        getElement('new-history-type').innerHTML = ACTIVITY_TYPES.map(type => `<option value="${type}">${type}</option>`).join('');
+    }
+    
+    function setEditMode(isEditMode) {
+        querySelectorAll('.edit-span').forEach(el => el.classList.toggle('hidden', isEditMode));
+        querySelectorAll('.edit-input').forEach(el => el.classList.toggle('hidden', !isEditMode));
+        editCustomerBtn.classList.toggle('hidden', isEditMode);
+        deleteCustomerBtn.classList.toggle('hidden', isEditMode);
+        saveCustomerBtn.classList.toggle('hidden', !isEditMode);
+        cancelEditBtn.classList.toggle('hidden', !isEditMode);
+    }
+    
+    function showCustomerModal(customer) {
+        currentCustomerId = customer.id;
+        
+        // 通常のテキスト表示
+        const setText = (id, text) => getElement(id).textContent = text || 'N/A';
+        setText('modal-customer-name', customer.company);
+        setText('modal-company-name', customer.company);
+        setText('modal-sales-rep', customer.salesRep);
+        setText('modal-phone', customer.phone);
+        setText('modal-kwh', customer.kwh ? customer.kwh.toLocaleString() + ' kWh' : 'N/A');
+        setText('modal-address', customer.address);
+        setText('modal-contact-person-name', customer.contact.name);
+        setText('modal-contact-person-email', customer.contact.email);
+        
+        const modalDealStatusSelect = getElement('modal-deal-status');
+        modalDealStatusSelect.innerHTML = DEAL_STATUSES.map(status => `<option value="${status}">${status}</option>`).join('');
+        modalDealStatusSelect.value = customer.dealStatus || '未設定';
+
+        const websiteLink = getElement('modal-website');
+        websiteLink.href = customer.website ? (customer.website.startsWith('http') ? customer.website : `https://${customer.website}`) : '#';
+        websiteLink.textContent = customer.website;
+        websiteLink.parentElement.classList.toggle('hidden', !customer.website);
+        
+        // 編集用フィールドに値をセット
+        modalSalesRepEdit.value = customer.salesRep;
+        modalPhoneEdit.value = customer.phone;
+        modalContactNameEdit.value = customer.contact.name;
+        modalContactEmailEdit.value = customer.contact.email;
+        modalKwhEdit.value = customer.kwh || '';
+        
+        setEditMode(false);
+        renderHistoryList(customer.history);
+        showModal(customerModal);
+    }
+
+    function renderHistoryList(history) {
+        modalHistoryList.innerHTML = '';
+        if (history.length === 0) {
+            modalHistoryList.innerHTML = `<div class="text-center text-stone-500 py-4">活動履歴はありません。</div>`;
+            return;
+        }
+        [...history].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(item => {
+            const historyItem = document.createElement('div');
+            historyItem.className = 'bg-stone-100 p-4 rounded-lg border border-stone-200';
+            historyItem.innerHTML = `
+                <div class="flex items-center space-x-2 text-sm text-stone-500 mb-1">
+                    <span class="font-semibold">${item.date}</span><span>・</span><span class="font-bold text-stone-700">${item.type}</span>
+                </div>
+                <p class="text-stone-700">${item.note}</p>`;
+            modalHistoryList.appendChild(historyItem);
+        });
+    }
+
+    function showModal(modalElement) {
+        modalElement.classList.remove('hidden');
+        setTimeout(() => {
+            modalElement.classList.remove('opacity-0');
+            modalElement.querySelector('.modal-container').classList.remove('scale-95');
+        }, 10);
+    }
+
+    function hideModal(modalElement, formElement) {
+        modalElement.classList.add('opacity-0');
+        modalElement.querySelector('.modal-container').classList.add('scale-95');
+        setTimeout(() => {
+            modalElement.classList.add('hidden');
+            if (formElement) formElement.reset();
+        }, 300);
+    }
+
+    function getNewId(arr) {
+        return arr.length > 0 ? Math.max(...arr.map(item => item.id)) + 1 : 1;
+    }
+
+    function exportCustomersToCSV() {
+        const headers = ['会社名', '営業担当', 'Webサイト', '電話番号', '予想kWh', '住所', '商談ステータス', '活動ステータス', '連絡先担当者', '連絡先Email'];
+        const rows = customers.map(c => [
+            c.company, c.salesRep, c.website, c.phone, c.kwh, c.address, 
+            c.dealStatus, c.activityStatus, c.contact.name, c.contact.email
+        ].map(item => `"${(item || '').toString().replace(/"/g, '""')}"`).join(','));
+        
+        const csvContent = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = '顧客データ.csv';
+        link.click();
+    }
+
+    function importCustomersFromCSV(csvText) {
+        const lines = csvText.split('\n').filter(line => line.trim() !== '');
+        if (lines.length < 2) return alert('CSVファイルが空か、ヘッダーしかありません。');
+        
+        const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+        const requiredHeaders = ['会社名', '営業担当', '電話番号', 'Webサイト', '予想kWh', '住所', '商談ステータス', '活動ステータス', '連絡先担当者', '連絡先Email'];
+        if (!requiredHeaders.every(h => headers.includes(h))) {
+            return alert(`必須ヘッダーが不足しています: ${requiredHeaders.join(', ')}`);
+        }
+
+        let currentId = getNewId(customers);
+        const newCustomers = lines.slice(1).map(line => {
+            const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
+            const customerData = headers.reduce((obj, header, index) => {
+                obj[header] = values[index];
+                return obj;
+            }, {});
+            return {
+                id: currentId++,
+                company: customerData['会社名'],
+                salesRep: customerData['営業担当'],
+                phone: customerData['電話番号'],
+                website: customerData['Webサイト'],
+                kwh: parseInt(customerData['予想kWh']) || 0,
+                address: customerData['住所'],
+                dealStatus: customerData['商談ステータス'],
+                activityStatus: customerData['活動ステータス'],
+                contact: { name: customerData['連絡先担当者'], email: customerData['連絡先Email'] },
+                history: []
+            };
+        });
+
+        customers.push(...newCustomers);
+        saveData();
+        renderAll();
+        alert(`${newCustomers.length}件の顧客情報をインポートしました。`);
+        importInfoBox.classList.add('hidden');
+    }
+
+    // 変更箇所：複数のフィルターを適用する新しい関数
+    function filterCustomers() {
+        const companyTerm = companySearchInput.value.toLowerCase();
+        const salesRepTerm = customersSalesRepFilter.value;
+        const phoneTerm = phoneSearchInput.value.toLowerCase();
+        const kwhTerm = parseInt(kwhSearchInput.value);
+        const activityTerm = activitySearchSelect.value;
+        
+        const filtered = customers.filter(c => {
+            const latestHistory = c.history.length > 0 ? c.history.sort((a, b) => new Date(b.date) - new Date(a.date))[0] : null;
+
+            return (c.company.toLowerCase().includes(companyTerm)) &&
+                   (salesRepTerm === 'all' || c.salesRep === salesRepTerm) &&
+                   (c.phone.toLowerCase().includes(phoneTerm)) &&
+                   (isNaN(kwhTerm) || c.kwh === kwhTerm) &&
+                   (activityTerm === 'all' || (latestHistory && latestHistory.type === activityTerm));
+        });
+        renderCustomerTable(filtered, customerTableBody);
+        return filtered;
+    }
+
+    function renderAll() {
+        renderDashboard();
+        filterCustomers();
+        renderTasks();
+    }
+
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (idInput.value === CORRECT_ID && passwordInput.value === CORRECT_PASSWORD) {
+            loginView.classList.add('hidden');
+            appContainer.classList.remove('hidden');
+            initialize();
+        } else {
+            loginError.classList.remove('hidden');
+        }
+    });
+
+    navLinks.forEach(link => link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const hash = link.getAttribute('href');
+        window.location.hash = hash;
+    }));
+    window.addEventListener('hashchange', () => navigate(window.location.hash || '#dashboard'));
+
+    // 変更箇所：単一のイベントリスナーから複数のイベントリスナーへ
+    companySearchInput.addEventListener('input', () => filterCustomers());
+    customersSalesRepFilter.addEventListener('change', () => filterCustomers());
+    phoneSearchInput.addEventListener('input', () => filterCustomers());
+    kwhSearchInput.addEventListener('input', () => filterCustomers());
+    activitySearchSelect.addEventListener('change', () => filterCustomers());
+
+    // ソートボタンのイベントリスナー
+    sortDateAscBtn.addEventListener('click', () => {
+        const filteredCustomers = filterCustomers();
+        renderCustomerTable(filteredCustomers, customerTableBody, 'asc');
+    });
+    
+    sortDateDescBtn.addEventListener('click', () => {
+        const filteredCustomers = filterCustomers();
+        renderCustomerTable(filteredCustomers, customerTableBody, 'desc');
+    });
+    
+    [salesRepFilter, dealStatusFilter].forEach(filter => filter.addEventListener('change', renderDashboard));
+    taskSalesRepFilter.addEventListener('change', renderTasks);
+
+    closeCustomerModalBtn.addEventListener('click', () => hideModal(customerModal));
+    customerModal.addEventListener('click', (e) => e.target === customerModal && hideModal(customerModal));
+    
+    getElement('modal-deal-status').addEventListener('change', (e) => {
+        const customer = customers.find(c => c.id === currentCustomerId);
+        if (customer) {
+            customer.dealStatus = e.target.value;
+            saveData();
+            renderAll();
+        }
+    });
+
+    editCustomerBtn.addEventListener('click', () => {
+        setEditMode(true);
+    });
+
+    saveCustomerBtn.addEventListener('click', () => {
+        const customer = customers.find(c => c.id === currentCustomerId);
+        if (customer) {
+            customer.salesRep = modalSalesRepEdit.value;
+            customer.phone = modalPhoneEdit.value;
+            customer.contact.name = modalContactNameEdit.value;
+            customer.contact.email = modalContactEmailEdit.value;
+            customer.kwh = parseInt(modalKwhEdit.value) || 0;
+            saveData();
+            showCustomerModal(customer);
+            renderAll();
+        }
+    });
+    
+    cancelEditBtn.addEventListener('click', () => {
+        const customer = customers.find(c => c.id === currentCustomerId);
+        if (customer) {
+            showCustomerModal(customer);
+        }
+    });
+
+    deleteCustomerBtn.addEventListener('click', () => {
+        if (confirm('この顧客情報を完全に削除してもよろしいですか？')) {
+            customers = customers.filter(c => c.id !== currentCustomerId);
+            saveData();
+            renderAll();
+            hideModal(customerModal);
+        }
+    });
+
+    addCustomerBtn.addEventListener('click', () => showModal(newCustomerModal));
+    closeNewCustomerModalBtn.addEventListener('click', () => hideModal(newCustomerModal, newCustomerForm));
+    newCustomerModal.addEventListener('click', (e) => e.target === newCustomerModal && hideModal(newCustomerModal, newCustomerForm));
+
+    newCustomerForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newCustomer = {
+            id: getNewId(customers),
+            company: getElement('new-company-name').value,
+            salesRep: getElement('new-sales-rep').value,
+            phone: getElement('new-phone').value,
+            website: getElement('new-website').value,
+            kwh: parseInt(getElement('new-kwh').value) || 0,
+            address: getElement('new-address').value,
+            dealStatus: getElement('new-deal-status').value,
+            activityStatus: getElement('new-activity-status').value,
+            contact: { name: getElement('new-contact-name').value, email: getElement('new-contact-email').value },
+            history: [],
+        };
+        customers.push(newCustomer);
+        saveData();
+        renderAll();
+        hideModal(newCustomerModal, newCustomerForm);
+    });
+
+    addTaskBtn.addEventListener('click', () => showModal(newTaskModal));
+    closeNewTaskModalBtn.addEventListener('click', () => hideModal(newTaskModal, newTaskForm));
+    newTaskModal.addEventListener('click', (e) => e.target === newTaskModal && hideModal(newTaskModal, newTaskForm));
+
+    newTaskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newTask = {
+            id: getNewId(tasks),
+            title: getElement('new-task-title').value,
+            salesRep: getElement('new-task-sales-rep').value,
+            dueDate: getElement('new-task-due-date').value,
+            note: getElement('new-task-note').value,
+            completed: false,
+        };
+        tasks.push(newTask);
+        saveData();
+        renderAll();
+        hideModal(newTaskModal, newTaskForm);
+    });
+
+    taskListContainer.addEventListener('click', (e) => {
+        const taskId = parseInt(e.target.dataset.taskId);
+        if (e.target.classList.contains('task-checkbox')) {
+            const task = tasks.find(t => t.id === taskId);
+            if (task) {
+                task.completed = e.target.checked;
+                saveData();
+                renderAll();
+            }
+        }
+        if (e.target.classList.contains('delete-task-btn')) {
+            if (confirm('このタスクを削除しますか？')) {
+                tasks = tasks.filter(t => t.id !== taskId);
+                saveData();
+                renderAll();
+            }
+        }
+    });
+
+    addHistoryBtn.addEventListener('click', () => {
+        historyFormContainer.classList.remove('hidden');
+        addHistoryBtn.classList.add('hidden');
+    });
+
+    cancelHistoryBtn.addEventListener('click', () => {
+        historyFormContainer.classList.add('hidden');
+        addHistoryBtn.classList.remove('hidden');
+        newHistoryDateInput.value = '';
+        newHistoryNoteTextarea.value = '';
+        historyErrorMessage.classList.add('hidden');
+    });
+
+    saveHistoryBtn.addEventListener('click', () => {
+        if (!newHistoryDateInput.value || !newHistoryNoteTextarea.value) {
+            return historyErrorMessage.classList.remove('hidden');
+        }
+        const customer = customers.find(c => c.id === currentCustomerId);
+        if (customer) {
+            const newHistory = {
+                id: getNewId(customer.history),
+                date: newHistoryDateInput.value,
+                type: newHistoryTypeSelect.value,
+                note: newHistoryNoteTextarea.value
+            };
+            customer.history.push(newHistory);
+            saveData();
+            renderHistoryList(customer.history);
+            cancelHistoryBtn.click();
+        }
+    });
+
+    exportDataBtn.addEventListener('click', exportCustomersToCSV);
+    importDataBtn.addEventListener('click', () => {
+        csvFileInput.click();
+        importInfoBox.classList.remove('hidden');
+    });
+
+    csvFileInput.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    importCustomersFromCSV(e.target.result);
+                } catch (error) {
+                    alert('CSVファイルの読み込みに失敗しました。');
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+            csvFileInput.value = '';
+        }
+    });
+
+    function initialize() {
+        loadData();
+        populateNewCustomerSelects();
+        populateFilters();
+        populateCustomerFilters();
+        populateEditSelects();
+        setupModalTabs();
+        renderAll();
+        navigate(window.location.hash || '#dashboard');
+    }
+});
+</script>
+</body>
+</html>
